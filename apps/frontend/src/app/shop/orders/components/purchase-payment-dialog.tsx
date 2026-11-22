@@ -377,6 +377,12 @@ export function PurchasePaymentDialog({
                                         }
                                         onClick={() => form.pay('TBANK_SBP')}
                                     />
+                                    {((form.config?.cardFeePercent ?? 0) > 0 ||
+                                        (form.config?.sbpFeePercent ?? 0) > 0) && (
+                                        <p className="text-12-regular text-fg-tertiary">
+                                            Комиссия банка при возврате не возвращается.
+                                        </p>
+                                    )}
                                     {form.numAmount > 0 && form.sbpTotal < SBP_MIN_TOTAL && (
                                         <p className="text-12-regular text-fg-tertiary">
                                             Через приложение банка — от {formatRub(SBP_MIN_TOTAL)}
