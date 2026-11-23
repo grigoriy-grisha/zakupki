@@ -1,6 +1,6 @@
 'use client';
 
-import { Eye, Plus } from 'lucide-react';
+import { Eye, Minus, Plus } from 'lucide-react';
 import { useState } from 'react';
 
 import { Badge } from '@/components/ui/badge';
@@ -47,7 +47,22 @@ export function ParticipantPaymentsPanel({
                 <span className="text-12-medium uppercase tracking-wide text-fg-tertiary">
                     Оплаты · {payments.length}
                 </span>
-                <AddPaymentDialog userId={userId} purchaseId={purchaseId} due={due} payments={payments} />
+                <div className="flex items-center gap-0.5">
+                    <AddPaymentDialog
+                        mode="subtract"
+                        userId={userId}
+                        purchaseId={purchaseId}
+                        due={due}
+                        payments={payments}
+                    />
+                    <AddPaymentDialog
+                        mode="add"
+                        userId={userId}
+                        purchaseId={purchaseId}
+                        due={due}
+                        payments={payments}
+                    />
+                </div>
             </div>
             {payments.length === 0 ? (
                 <div className="px-3 py-6 text-center text-13-regular text-fg-tertiary">Оплат пока нет</div>
@@ -76,12 +91,18 @@ export function ParticipantPaymentsPanel({
                                     {isRefund ? (
                                         <p className="truncate text-12-regular text-fg-tertiary">Возврат на карту</p>
                                     ) : (
-                                        p.method &&
-                                        p.method !== 'MANUAL' && (
-                                            <p className="truncate text-12-regular text-fg-tertiary">
-                                                {PAYMENT_METHOD_LABELS[p.method] ?? p.method}
-                                            </p>
-                                        )
+                                        <>
+                                            {p.method && p.method !== 'MANUAL' && (
+                                                <p className="truncate text-12-regular text-fg-tertiary">
+                                                    {PAYMENT_METHOD_LABELS[p.method] ?? p.method}
+                                                </p>
+                                            )}
+                                            {total < 0 && (
+                                                <p className="truncate text-12-regular text-fg-tertiary">
+                                                    Списание вручную
+                                                </p>
+                                            )}
+                                        </>
                                     )}
                                     {promoAmount > 0 && (
                                         <p className="truncate text-12-regular text-fg-tertiary">
@@ -105,6 +126,8 @@ export function ParticipantPaymentsPanel({
 // ── AddPaymentDialog: записать оплату от участника (офлайн/СБП/наличные) ──
 
 interface AddPaymentDialogProps {
+    /** add — записать оплату, subtract — вычесть сумму (отрицательная строка). */
+    mode: 'add' | 'subtract';
     userId: number;
     purchaseId: number;
     /** Долг участника — база для подсказки «оплатить остаток». */
@@ -127,7 +150,8 @@ function parseAmount(raw: string): number | null {
  * Чек не требуется: это для off-line платежей, которые админ уже увидел
  * (наличные, перевод на карту, СБП вне бота).
  */
-function AddPaymentDialog({ userId, purchaseId, due, payments }: AddPaymentDialogProps) {
+function AddPaymentDialog({ mode, userId, purchaseId, due, payments }: AddPaymentDialogProps) {
+    const subtract = mode === 'subtract';
     const [open, setOpen] = useState(false);
     const [amountStr, setAmountStr] = useState('');
     const [note, setNote] = useState('');
@@ -138,6 +162,8 @@ function AddPaymentDialog({ userId, purchaseId, due, payments }: AddPaymentDialo
         .filter((p) => p.status === 'CONFIRMED' || p.status === 'PENDING')
         .reduce((s, p) => s + paymentTotal(p), 0);
     const available = Math.max(0, Math.round((due - covered) * 100) / 100);
+    const overpaid = Math.max(0, Math.round((covered - due) * 100) / 100);
+    const suggested = subtract ? overpaid : available;
 
     const reset = () => {
         setAmountStr('');
@@ -148,7 +174,7 @@ function AddPaymentDialog({ userId, purchaseId, due, payments }: AddPaymentDialo
         const amount = parseAmount(amountStr);
         if (amount == null) return;
         addPayment.mutate(
-            { userId, purchaseId, amount, note: note.trim() || undefined },
+            { userId, purchaseId, amount: subtract ? -amount : amount, note: note.trim() || undefined },
             {
                 onSuccess: () => {
                     setOpen(false);
@@ -167,13 +193,18 @@ function AddPaymentDialog({ userId, purchaseId, due, payments }: AddPaymentDialo
             }}
         >
             <DialogTrigger asChild>
-                <Button variant="ghost" size="icon-xs" aria-label="Добавить оплату">
-                    <Plus />
+                <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={subtract ? 'Вычесть из оплат' : 'Добавить оплату'}
+                    title={subtract ? 'Вычесть из оплат' : 'Добавить оплату'}
+                >
+                    {subtract ? <Minus /> : <Plus />}
                 </Button>
             </DialogTrigger>
             <DialogContent>
                 <DialogHeader>
-                    <DialogTitle>Добавить оплату</DialogTitle>
+                    <DialogTitle>{subtract ? 'Вычесть из оплат' : 'Добавить оплату'}</DialogTitle>
                 </DialogHeader>
                 <div className="space-y-3">
                     <div className="space-y-2">
@@ -181,15 +212,15 @@ function AddPaymentDialog({ userId, purchaseId, due, payments }: AddPaymentDialo
                             <Label htmlFor="payment-amount" className="text-14-semibold">
                                 Сумма, ₽
                             </Label>
-                            {available > 0 && (
+                            {suggested > 0 && (
                                 <Button
                                     type="button"
                                     variant="ghost"
                                     size="sm"
                                     className="h-auto px-2 py-0.5 text-12-medium text-fg-secondary"
-                                    onClick={() => setAmountStr(String(available))}
+                                    onClick={() => setAmountStr(String(suggested))}
                                 >
-                                    Оплатить остаток: {formatRub(available)}
+                                    {subtract ? 'Вычесть переплату' : 'Оплатить остаток'}: {formatRub(suggested)}
                                 </Button>
                             )}
                         </div>
@@ -212,7 +243,11 @@ function AddPaymentDialog({ userId, purchaseId, due, payments }: AddPaymentDialo
                             value={note}
                             onChange={(e) => setNote(e.target.value)}
                             rows={2}
-                            placeholder="Например: наличные, перевод на карту"
+                            placeholder={
+                                subtract
+                                    ? 'Например: вернул наличными, ошибочный перевод'
+                                    : 'Например: наличные, перевод на карту'
+                            }
                         />
                     </div>
                 </div>
@@ -221,7 +256,7 @@ function AddPaymentDialog({ userId, purchaseId, due, payments }: AddPaymentDialo
                         <Button variant="outline">Отмена</Button>
                     </DialogClose>
                     <Button onClick={submit} disabled={addPayment.isPending || !amountStr}>
-                        Добавить
+                        {subtract ? 'Вычесть' : 'Добавить'}
                     </Button>
                 </DialogFooter>
             </DialogContent>

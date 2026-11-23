@@ -61,7 +61,10 @@ export const paymentsRouter = router({
             z.object({
                 userId: z.number(),
                 purchaseId: z.number(),
-                amount: z.number().positive(),
+                // Отрицательная сумма — ручное списание (корректировка): «как будто отняли».
+                amount: z.number().refine((n) => Number.isFinite(n) && n !== 0 && Math.abs(n) <= 10_000_000, {
+                    message: 'Сумма должна быть не равна нулю',
+                }),
                 note: z.string().optional(),
             }),
         )

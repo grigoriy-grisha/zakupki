@@ -46,7 +46,7 @@ export function useAddPayment(purchaseId: number) {
                 void utils.payments.getByPurchase.invalidate({ purchaseId });
                 void utils.purchases.getById.invalidate({ id: purchaseId });
             },
-            success: 'Оплата добавлена',
+            success: 'Оплата записана',
         }),
     );
 }
