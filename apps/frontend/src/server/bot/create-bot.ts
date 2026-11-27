@@ -9,9 +9,17 @@ import { log } from './lib/logger';
 import { isOrderCollectionMessage } from './lib/telegram-chat';
 import { SessionInitMiddleware } from './middlewares/init';
 
+/**
+ * Таймаут запроса к Telegram. Через прокси отдельные запросы зависают на ~2 минуты; обрываем раньше,
+ * autoRetry повторит. Должен быть больше long-polling таймаута getUpdates (30 с), иначе обрывался бы
+ * каждый обычный getUpdates.
+ */
+const API_TIMEOUT_SECONDS = 40;
+
 function botConfigWithProxy(proxyUrl: string): BotConfig<CustomContext> {
     return {
         client: {
+            timeoutSeconds: API_TIMEOUT_SECONDS,
             baseFetchConfig: {
                 agent: new HttpsProxyAgent(proxyUrl),
                 compress: true,
