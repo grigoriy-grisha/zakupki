@@ -22,6 +22,7 @@ import type { CallbackAction } from '../../domain/callback-data';
 import type { CallbackHandler } from '../../domain/handler';
 import type { CustomContext } from '../../domain/types';
 import { escapeHtml } from '../../lib/html';
+import type { AwaitingLink } from '../../lib/payment-texts';
 import { shopTargetDeepLink } from '../../lib/webapp-url';
 import type {
     BotOrderLinePriceInfo,
@@ -37,8 +38,18 @@ function buildPurchasesKeyboard(purchases: BotPurchaseListItem[]) {
     return keyboard;
 }
 
-function buildDetailKeyboard(purchaseId: number, canPay: boolean, paymentOpen: boolean, hasDebt: boolean) {
+function buildDetailKeyboard(
+    purchaseId: number,
+    canPay: boolean,
+    paymentOpen: boolean,
+    hasDebt: boolean,
+    awaitingLinks: AwaitingLink[] = [],
+) {
     const keyboard = new InlineKeyboard();
+    // Созданная, но не оплаченная ссылка: даём открыть её прямо из заказа, а не искать старое сообщение.
+    for (const link of awaitingLinks) {
+        keyboard.url(`🔗 Оплатить по ссылке ${link.total.toLocaleString('ru-RU')} ₽`, link.paymentUrl).row();
+    }
     if (canPay) {
         keyboard.text('💳 Оплатить', `pay:pick:${purchaseId}`).row();
     } else if (hasDebt && !paymentOpen) {
@@ -93,7 +104,9 @@ async function showPurchaseDetail(ctx: CustomContext, container: ServiceContaine
     const waitsForPayment = Boolean(payment && payment.available > 0) && !isPurchaseCompleted(purchaseStatus);
 
     const text = formatPurchaseDetail(detail, purchaseId, payment, fulfillmentStatus);
-    const keyboard = buildDetailKeyboard(purchaseId, canPay, paymentOpen, waitsForPayment);
+    const awaitingLinks =
+        payment && payment.awaiting > 0 ? await container.paymentService.getAwaitingLinks(userId, purchaseId) : [];
+    const keyboard = buildDetailKeyboard(purchaseId, canPay, paymentOpen, waitsForPayment, awaitingLinks);
 
     await ctx.answerCallbackQuery();
     await ctx.editMessageText(text, { parse_mode: 'HTML', reply_markup: keyboard });

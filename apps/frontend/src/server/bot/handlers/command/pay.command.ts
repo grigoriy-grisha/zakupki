@@ -5,7 +5,7 @@ import type { ServiceContainer } from '../../container/service-container';
 import type { CommandHandler } from '../../domain/handler';
 import type { CustomContext } from '../../domain/types';
 import { consentKeyboard, consentText } from '../../lib/consent';
-import { AWAITING_LINK_HINT } from '../../lib/payment-texts';
+import { awaitingLinksKeyboard, awaitingLinksText } from '../../lib/payment-texts';
 import { isPrivateChat } from '../shared/is-private-chat';
 
 /**
@@ -47,7 +47,11 @@ export class PayCommand implements CommandHandler {
             }
 
             if (await this.container.paymentService.hasAwaitingLinks(userId)) {
-                await ctx.reply(AWAITING_LINK_HINT);
+                const links = await this.container.paymentService.getAwaitingLinks(userId);
+                await ctx.reply(awaitingLinksText(links), {
+                    parse_mode: 'HTML',
+                    reply_markup: awaitingLinksKeyboard(links),
+                });
                 return;
             }
 

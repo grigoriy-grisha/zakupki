@@ -7,7 +7,12 @@ import type { CustomContext } from '../../domain/types';
 import { escapeHtml } from '../../lib/html';
 import { continueToCheckout } from '../../lib/payment-checkout';
 import { PAID_START_PAYLOAD } from '../../lib/payment-return';
-import { AWAITING_LINK_HINT, paymentsCancelKeyboard, paymentsListText } from '../../lib/payment-texts';
+import {
+    awaitingLinksKeyboard,
+    awaitingLinksText,
+    paymentsCancelKeyboard,
+    paymentsListText,
+} from '../../lib/payment-texts';
 import { buildPinnedPromo } from '../../lib/pinned-promo';
 import { userErrorMessage } from '../../lib/user-error';
 import type { BotPurchasePaymentInfo } from '../../services/bot/bot-payment.service';
@@ -97,12 +102,17 @@ export class PayCallbackQueryHandler implements CallbackHandler {
 
         const info = await this.container.paymentService.getPurchasePaymentInfo(userId, purchaseId);
         if (!info || info.available <= 0) {
+            if (info && info.awaiting > 0) {
+                const links = await this.container.paymentService.getAwaitingLinks(userId, purchaseId);
+                await ctx.answerCallbackQuery();
+                await ctx.editMessageText(awaitingLinksText(links), {
+                    parse_mode: 'HTML',
+                    reply_markup: awaitingLinksKeyboard(links),
+                });
+                return;
+            }
             await ctx.answerCallbackQuery({ text: 'Оплата недоступна' });
-            await ctx.editMessageText(
-                info && info.awaiting > 0
-                    ? AWAITING_LINK_HINT
-                    : 'Эта закупка больше недоступна для оплаты. Нажмите /pay снова.',
-            );
+            await ctx.editMessageText('Эта закупка больше недоступна для оплаты. Нажмите /pay снова.');
             return;
         }
 
@@ -121,8 +131,8 @@ export class PayCallbackQueryHandler implements CallbackHandler {
         const pendingLine =
             (info.pending > 0 ? `\n<i>На проверке: ${info.pending.toLocaleString('ru-RU')} ₽</i>` : '') +
             (info.awaiting > 0
-                ? `\n<i>Уже есть неоплаченная ссылка на ${info.awaiting.toLocaleString('ru-RU')} ₽ — её можно открыть ` +
-                  `кнопкой «Оплатить» в сообщении со ссылкой. Здесь можно оплатить остальное.</i>`
+                ? `\n<i>Уже есть неоплаченная ссылка на ${info.awaiting.toLocaleString('ru-RU')} ₽ — открыть её можно ` +
+                  `в /payments. Здесь можно оплатить остальное.</i>`
                 : '');
         await ctx.editMessageText(
             `🧾 <b>${escapeHtml(info.tag)}</b>\n` +

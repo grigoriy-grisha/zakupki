@@ -9,6 +9,8 @@ import type {
     SyncResult,
 } from '@/server/services/online-payment.service';
 
+import { type AwaitingLink, liveAwaitingLinks } from '../../lib/payment-texts';
+
 export type BotPurchasePaymentInfo = PurchasePaymentInfo;
 
 export type BotPayablePurchase = {
@@ -22,11 +24,15 @@ export type BotPayablePurchase = {
 export type BotUserPaymentsResult = {
     payments: Array<{
         id: number;
+        purchaseId: number;
         amount: unknown;
         status: string;
         submittedAt: Date;
         children?: Array<{ amount: unknown }> | null;
         purchase?: { tag: string } | null;
+        paymentUrl?: string | null;
+        expiresAt?: Date | null;
+        feeAmount?: unknown;
     }>;
     lines: string[];
 };
@@ -89,12 +95,19 @@ export class BotPaymentService {
         return serviceContainer.botPayment.findPinnedPromo(userId, purchaseId);
     }
 
-    /** Пользователь отменяет свою оплату, которая ещё на проверке. */
+    /** Неоплаченные, но ещё живые ссылки на онлайн-оплату (опционально — по одной закупке). */
+    async getAwaitingLinks(userId: number, purchaseId?: number): Promise<AwaitingLink[]> {
+        const { payments } = await this.getUserPayments(userId);
+        const links = liveAwaitingLinks(payments);
+        return purchaseId == null ? links : links.filter((l) => l.purchaseId === purchaseId);
+    }
+
     /** Есть ли у клиента созданные, но не оплаченные ссылки. */
     async hasAwaitingLinks(userId: number): Promise<boolean> {
         return serviceContainer.onlinePayment.hasAwaiting(userId);
     }
 
+    /** Пользователь отменяет свою оплату на проверке или неоплаченную ссылку. */
     async cancelPayment(userId: number, paymentId: number): Promise<unknown> {
         return serviceContainer.payment.cancel(paymentId, userId);
     }
