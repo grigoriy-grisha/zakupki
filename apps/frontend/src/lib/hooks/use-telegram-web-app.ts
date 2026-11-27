@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 
+import { getTelegramInitData } from '@/lib/telegram-launch-data';
+
 const DETECT_INTERVAL_MS = 250;
 const DETECT_MAX_TRIES = 16;
 
@@ -14,9 +16,15 @@ export function useTelegramWebApp() {
     useEffect(() => {
         setIsMounted(true);
         let tries = 0;
-        let timer: number | undefined;
         const detect = () => {
             const tg = window.Telegram?.WebApp;
+            // initData есть в hash стартового URL сразу, не ждём скрипт telegram.org.
+            const data = getTelegramInitData();
+            if (data) {
+                setInitData(data);
+                setIsTelegramWebApp(true);
+                setIsLoading(false);
+            }
             if (tg?.initData) {
                 tg.ready?.();
                 tg.expand?.();
@@ -32,7 +40,7 @@ export function useTelegramWebApp() {
                 clearInterval(timer);
             }
         };
-        timer = window.setInterval(detect, DETECT_INTERVAL_MS);
+        const timer = window.setInterval(detect, DETECT_INTERVAL_MS);
         detect();
         return () => clearInterval(timer);
     }, []);

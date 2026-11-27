@@ -42,7 +42,12 @@ function ShopPurchasePageInner({ params }: { params: Promise<{ id: string }> }) 
     const { push: pushRoute, replace: replaceRoute } = useAppRouter();
     const searchParams = useSearchParams();
 
-    const { data: purchase, isLoading } = trpc.purchases.getById.useQuery({ id });
+    const {
+        data: purchase,
+        isLoading,
+        error: purchaseError,
+        refetch: refetchPurchase,
+    } = trpc.purchases.getById.useQuery({ id });
     const paymentDetail = usePurchasePaymentDetail(id);
     const { beadPackPriceDiscountPercent: packDiscountPercent, orgFeeDefaultPercent } = usePricingSettings();
 
@@ -202,6 +207,20 @@ function ShopPurchasePageInner({ params }: { params: Promise<{ id: string }> }) 
                     </div>
                 </div>
                 <PurchaseGridSkeleton />
+            </div>
+        );
+    }
+
+    if (!purchase && purchaseError?.data?.code === 'UNAUTHORIZED') {
+        return (
+            <div className="rounded-2xl bg-bg-soft">
+                <EmptyState
+                    icon={Package}
+                    title="Не удалось войти"
+                    description="Войдите в аккаунт или откройте закупку заново из Telegram"
+                    actionLabel="Повторить"
+                    onAction={() => void refetchPurchase()}
+                />
             </div>
         );
     }

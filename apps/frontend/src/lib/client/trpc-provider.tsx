@@ -2,18 +2,32 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { httpBatchLink } from '@trpc/client';
-import { useState } from 'react';
+import { useSession } from 'next-auth/react';
+import { useEffect, useRef, useState } from 'react';
+
+import { getTelegramInitData } from '@/lib/telegram-launch-data';
 
 import { trpc } from './trpc';
+
+// Забираем initData из hash до того, как редирект по startapp его сотрёт.
+getTelegramInitData();
 
 function getBaseUrl() {
     if (typeof window !== 'undefined') return '';
     return `http://localhost:${process.env.PORT ?? 3000}`;
 }
 
-function getTelegramInitData(): string | null {
-    if (typeof window === 'undefined') return null;
-    return window.Telegram?.WebApp?.initData ?? null;
+/** После входа перезапрашиваем данные: запросы, ушедшие до авторизации, остались с ошибкой. */
+function RefetchOnLogin({ queryClient }: { queryClient: QueryClient }) {
+    const { status } = useSession();
+    const prev = useRef(status);
+    useEffect(() => {
+        if (prev.current === 'unauthenticated' && status === 'authenticated') {
+            void queryClient.invalidateQueries();
+        }
+        prev.current = status;
+    }, [status, queryClient]);
+    return null;
 }
 
 export function TrpcProvider({ children }: { children: React.ReactNode }) {
@@ -60,7 +74,10 @@ export function TrpcProvider({ children }: { children: React.ReactNode }) {
 
     return (
         <trpc.Provider client={trpcClient} queryClient={queryClient}>
-            <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+            <QueryClientProvider client={queryClient}>
+                <RefetchOnLogin queryClient={queryClient} />
+                {children}
+            </QueryClientProvider>
         </trpc.Provider>
     );
 }
