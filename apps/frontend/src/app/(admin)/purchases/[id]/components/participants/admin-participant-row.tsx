@@ -11,6 +11,7 @@ import { UserAvatar } from '@/components/shared/user-avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { formatPaidPercent, formatRub } from '@/lib/format/money';
+import { summarizePaymentBreakdown } from '@/lib/payment-utils';
 import { cn } from '@/lib/utils';
 
 import { getPaymentStatus } from '../../../lib/payment-status';
@@ -81,6 +82,7 @@ export const AdminParticipantRow = memo(function AdminParticipantRow({
     const isPaid = paymentStatus === 'paid';
     const hasPending = pending > 0 && !isPaid;
     const canComment = purchaseOrderId != null;
+    const breakdown = summarizePaymentBreakdown(due, payments);
 
     const q = searchQuery.trim().toLowerCase().replace(/^@/, '');
     const nameMatched = q !== '' && name.toLowerCase().includes(q);
@@ -167,12 +169,17 @@ export const AdminParticipantRow = memo(function AdminParticipantRow({
                         </Badge>
                     </div>
 
-                    <div className="w-[100px] text-right">
+                    <div className="min-w-[116px] text-right">
                         <span className="text-12-regular text-fg-tertiary">К оплате</span>
                         <p className="text-14-semibold tabular-nums text-fg-primary">{formatRub(due)}</p>
+                        {breakdown.hasPromo && (
+                            <p className="whitespace-nowrap text-11-regular tabular-nums text-success">
+                                со скидкой {formatRub(breakdown.effectiveDueCash)}
+                            </p>
+                        )}
                     </div>
 
-                    <div className="w-[100px] text-right">
+                    <div className="min-w-[116px] text-right">
                         <div className="flex items-center justify-end gap-1">
                             <span className="text-12-regular text-fg-tertiary">Покрыто</span>
                             {due > 0 && (
@@ -189,6 +196,11 @@ export const AdminParticipantRow = memo(function AdminParticipantRow({
                         <p className={cn('text-14-semibold tabular-nums', isPaid ? 'text-success' : 'text-fg-primary')}>
                             {paid > 0 ? `${formatRub(paid)}` : '—'}
                         </p>
+                        {breakdown.hasPromo && paid > 0 && (
+                            <p className="whitespace-nowrap text-11-regular tabular-nums text-fg-tertiary">
+                                деньгами {formatRub(breakdown.confirmedCash)}
+                            </p>
+                        )}
                     </div>
                 </div>
 

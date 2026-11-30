@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { trpc } from '@/lib/client/trpc';
 import { formatRub } from '@/lib/format/money';
-import type { PaymentPromoInfo } from '@/lib/payment-utils';
+import { computeMaxTransfer, type PaymentPromoInfo } from '@/lib/payment-utils';
 import { cn } from '@/lib/utils';
 
 import { PaymentLinkPanel } from './payment-link-panel';
@@ -163,11 +163,14 @@ export function PaymentStatusBlock({
     }
 
     if (available > 0 && paymentOpen) {
+        const effectiveAvailable = pinnedPromo
+            ? computeMaxTransfer(available, { ...pinnedPromo, minAmount: null }, total)
+            : available;
         return (
             <div className={wrapCls}>
                 {available !== total && (
                     <span className="whitespace-nowrap text-fg-secondary">
-                        К оплате: <span className={amountCls}>{formatRub(available)}</span>
+                        К оплате: <span className={amountCls}>{formatRub(effectiveAvailable)}</span>
                     </span>
                 )}
                 <PurchasePaymentDialog

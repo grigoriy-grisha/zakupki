@@ -18,7 +18,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { formatRub } from '@/lib/format/money';
-import { describePayment, paymentTotal } from '@/lib/payment-utils';
+import { describePayment, paymentTotal, summarizePaymentBreakdown } from '@/lib/payment-utils';
 import { cn } from '@/lib/utils';
 
 import { PAYMENT_METHOD_LABELS, PAYMENT_STATUS, REFUND_BADGE } from '../../../../lib/constants';
@@ -41,6 +41,10 @@ export function ParticipantPaymentsPanel({
     due,
     onPaymentClick,
 }: ParticipantPaymentsPanelProps) {
+    const breakdown = summarizePaymentBreakdown(due, payments);
+    const showSummaryStrip =
+        payments.length > 0 && (breakdown.hasPromo || (breakdown.confirmedCash > 0 && breakdown.remainingCash > 0));
+
     return (
         <div className="overflow-hidden rounded-2xl bg-bg-soft">
             <div className="flex items-center justify-between gap-2 border-b border-border-soft px-3 py-2">
@@ -64,6 +68,24 @@ export function ParticipantPaymentsPanel({
                     />
                 </div>
             </div>
+            {showSummaryStrip && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border-soft bg-bg-card/60 px-3 py-2 text-12-regular tabular-nums text-fg-secondary">
+                    <span>
+                        Деньгами: <strong className="text-fg-primary">{formatRub(breakdown.confirmedCash)}</strong>
+                    </span>
+                    {breakdown.confirmedDiscount > 0 && (
+                        <span>
+                            Скидка{breakdown.promoCode ? ` ${breakdown.promoCode}` : ''}:{' '}
+                            <strong className="text-success">{formatRub(breakdown.confirmedDiscount)}</strong>
+                        </span>
+                    )}
+                    {breakdown.remainingCash > 0 && (
+                        <span>
+                            Доплатить: <strong className="text-fg-primary">{formatRub(breakdown.remainingCash)}</strong>
+                        </span>
+                    )}
+                </div>
+            )}
             {payments.length === 0 ? (
                 <div className="px-3 py-6 text-center text-13-regular text-fg-tertiary">Оплат пока нет</div>
             ) : (
@@ -73,6 +95,7 @@ export function ParticipantPaymentsPanel({
                         const { isRefund, total, promoAmount, promoCode } = describePayment(p);
                         const cfg = isRefund ? REFUND_BADGE : (PAYMENT_STATUS[status] ?? PAYMENT_STATUS.PENDING);
                         const hasProof = Boolean(p.proofObjectKey);
+                        const showSplit = promoAmount > 0 && !isRefund;
                         return (
                             <Button
                                 key={p.id}
@@ -86,7 +109,7 @@ export function ParticipantPaymentsPanel({
                             >
                                 <div className="min-w-0">
                                     <span className="text-14-semibold tabular-nums text-fg-primary">
-                                        {formatRub(total)}
+                                        {formatRub(showSplit ? Number(p.amount) : total)}
                                     </span>
                                     {isRefund ? (
                                         <p className="truncate text-12-regular text-fg-tertiary">Возврат на карту</p>
@@ -104,9 +127,12 @@ export function ParticipantPaymentsPanel({
                                             )}
                                         </>
                                     )}
-                                    {promoAmount > 0 && (
-                                        <p className="truncate text-12-regular text-fg-tertiary">
-                                            {Number(p.amount).toLocaleString('ru-RU')} + промокод {promoCode}
+                                    {showSplit && (
+                                        <p className="truncate text-12-regular tabular-nums text-fg-tertiary">
+                                            <span className="text-success">
+                                                промокод {promoCode ?? ''} +{formatRub(promoAmount)}
+                                            </span>
+                                            {' · '}закрыто {formatRub(total)}
                                         </p>
                                     )}
                                 </div>

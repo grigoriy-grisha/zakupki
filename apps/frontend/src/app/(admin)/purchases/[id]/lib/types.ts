@@ -133,7 +133,17 @@ export interface PaymentRef {
     refundOfId?: number | null;
     refunds?: { amount: unknown; status: string; children?: { amount: unknown }[] }[];
     user?: UserBrief;
-    children?: { amount: unknown; promoCode: { code: string } | null }[];
+    children?: {
+        amount: unknown;
+        promoCodeId?: number | null;
+        promoCode: {
+            id?: number;
+            code: string;
+            type?: string;
+            value?: unknown;
+            minAmount?: unknown;
+        } | null;
+    }[];
 }
 
 /** Результат purchases.getById */

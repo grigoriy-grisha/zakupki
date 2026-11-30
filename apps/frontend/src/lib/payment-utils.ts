@@ -93,7 +93,7 @@ export type PaymentPromoInfo = {
 type PromoChild = {
     amount?: unknown;
     promoCodeId?: number | null;
-    promoCode?: { id: number; code: string; type: string; value: unknown; minAmount: unknown } | null;
+    promoCode?: { id?: number; code: string; type?: string; value?: unknown; minAmount?: unknown } | null;
 } | null;
 
 /**
@@ -111,8 +111,8 @@ export function findPinnedPromo(
     let pinned: PaymentPromoInfo | undefined;
     for (const payment of live) {
         const children = (payment.children ?? []) as PromoChild[];
-        const promo = children.find((c) => c?.promoCode)?.promoCode;
-        if (promo) {
+        const promo = children.find((c) => c?.promoCode?.type && c.promoCode.value != null)?.promoCode;
+        if (promo && promo.id != null && promo.type) {
             pinned = {
                 id: promo.id,
                 code: promo.code,
@@ -177,4 +177,83 @@ export function computeSubmittedAmount(
             ? Math.round((transfer * 10000) / (100 - promo.value)) / 100
             : roundMoney(transfer + promo.value);
     return Math.min(gross, roundMoney(available));
+}
+
+export type ParticipantPaymentBreakdown = {
+    hasPromo: boolean;
+    promoCode: string | null;
+    confirmedCash: number;
+    confirmedDiscount: number;
+    confirmedCovered: number;
+    remainingBeforePromo: number;
+    remainingCash: number;
+    remainingDiscount: number;
+    totalPromoDiscount: number;
+    effectiveDueCash: number;
+};
+
+/**
+ * Splits confirmed payments and remaining balance into real money vs promo code discount
+ * so admin and client UIs can display both scales unambiguously.
+ */
+export function summarizePaymentBreakdown(
+    due: number,
+    payments: Array<{
+        status: string;
+        amount: unknown;
+        children?: Array<{
+            amount: unknown;
+            promoCodeId?: number | null;
+            promoCode?: {
+                id?: number;
+                code: string;
+                type?: string;
+                value?: unknown;
+                minAmount?: unknown;
+            } | null;
+        }> | null;
+    }>,
+): ParticipantPaymentBreakdown {
+    let rawCash = 0;
+    let rawDiscount = 0;
+    let firstConfirmedCode: string | null = null;
+
+    for (const payment of payments) {
+        if (payment.status !== 'CONFIRMED') continue;
+        rawCash += Number(payment.amount);
+        for (const child of payment.children ?? []) {
+            rawDiscount += Number(child.amount);
+            if (!firstConfirmedCode && child.promoCode?.code) {
+                firstConfirmedCode = child.promoCode.code;
+            }
+        }
+    }
+
+    const confirmedCash = roundMoney(rawCash);
+    const confirmedDiscount = roundMoney(rawDiscount);
+    const confirmedCovered = roundMoney(confirmedCash + confirmedDiscount);
+    const remainingBeforePromo = Math.max(0, roundMoney(due - confirmedCovered));
+
+    const pinnedPromo = findPinnedPromo(payments);
+    const remainingCash =
+        remainingBeforePromo > 0 && pinnedPromo
+            ? computeMaxTransfer(remainingBeforePromo, { ...pinnedPromo, minAmount: null }, due)
+            : remainingBeforePromo;
+    const remainingDiscount = roundMoney(remainingBeforePromo - remainingCash);
+    const totalPromoDiscount = roundMoney(confirmedDiscount + remainingDiscount);
+    const effectiveDueCash = Math.max(0, roundMoney(due - totalPromoDiscount));
+    const hasPromo = confirmedDiscount > 0 || pinnedPromo != null;
+
+    return {
+        hasPromo,
+        promoCode: pinnedPromo?.code ?? firstConfirmedCode,
+        confirmedCash,
+        confirmedDiscount,
+        confirmedCovered,
+        remainingBeforePromo,
+        remainingCash,
+        remainingDiscount,
+        totalPromoDiscount,
+        effectiveDueCash,
+    };
 }

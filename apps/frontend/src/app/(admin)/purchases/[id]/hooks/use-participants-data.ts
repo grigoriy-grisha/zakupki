@@ -60,6 +60,8 @@ const emptyMaps = () => ({
     handoffByUser: new Map<number, HandoffStatus | null>(),
     totalDue: 0,
     totalPaid: 0,
+    totalCashPaid: 0,
+    totalPromoDiscount: 0,
     totalPending: 0,
     totalRemaining: 0,
 });
@@ -188,9 +190,13 @@ export function useParticipantsData(purchaseId: number) {
         // дочерний промокод-платёж), и «Покрыто» приравнивалось к «К оплате» сразу
         // при отправке, хотя платёж ещё не подтверждён (бейдж при этом верно показывал
         // «Не оплачено»/«Ждёт»).
-        const totalPaid = participantPayments
-            .filter((p) => p.status === 'CONFIRMED')
-            .reduce((sum, p) => sum + paymentTotal(p), 0);
+        const confirmedPayments = participantPayments.filter((p) => p.status === 'CONFIRMED');
+        const totalPaid = confirmedPayments.reduce((sum, p) => sum + paymentTotal(p), 0);
+        const totalCashPaid = confirmedPayments.reduce((sum, p) => sum + safeNumber(p.amount), 0);
+        const totalPromoDiscount = confirmedPayments.reduce(
+            (sum, p) => sum + (p.children ?? []).reduce((cSum, c) => cSum + safeNumber(c.amount), 0),
+            0,
+        );
         const totalPending = participantPayments
             .filter((p) => p.status === 'PENDING')
             .reduce((sum, p) => sum + paymentTotal(p), 0);
@@ -215,6 +221,8 @@ export function useParticipantsData(purchaseId: number) {
             handoffByUser,
             totalDue: roundMoney(totalDue),
             totalPaid: roundMoney(totalPaid),
+            totalCashPaid: roundMoney(totalCashPaid),
+            totalPromoDiscount: roundMoney(totalPromoDiscount),
             totalPending: roundMoney(totalPending),
             totalRemaining: roundMoney(totalRemaining),
         };

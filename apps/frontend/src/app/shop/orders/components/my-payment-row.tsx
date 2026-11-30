@@ -32,6 +32,7 @@ export function MyPaymentRow({ payment, trailing }: MyPaymentRowProps) {
     const iconCls = statusCfg.className;
 
     const hasProof = paymentHasProof(payment);
+    const showSplit = promoAmount > 0 && !isRefund;
 
     return (
         <>
@@ -55,7 +56,9 @@ export function MyPaymentRow({ payment, trailing }: MyPaymentRowProps) {
                     <StatusIcon className={cn('size-4 shrink-0', iconCls)} />
                     <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                            <span className="text-14-semibold text-fg-primary tabular-nums">{formatRub(total)}</span>
+                            <span className="text-14-semibold text-fg-primary tabular-nums">
+                                {formatRub(showSplit ? Number(payment.amount) : total)}
+                            </span>
                             <span className={cn('text-12-medium', iconCls)}>{statusCfg.label}</span>
                             {isRefund ? null : methodLabel ? (
                                 <span className="text-12-regular text-fg-tertiary">{methodLabel}</span>
@@ -66,13 +69,12 @@ export function MyPaymentRow({ payment, trailing }: MyPaymentRowProps) {
                                 </span>
                             ) : null}
                         </div>
-                        {promoAmount > 0 && (
+                        {showSplit && (
                             <p className="mt-0.5 text-12-regular text-fg-tertiary tabular-nums">
-                                Оплачено {formatRub(Number(payment.amount))}
                                 <span className="text-success">
-                                    {' '}
                                     + промокод {promoCode ?? ''} {formatRub(promoAmount)}
                                 </span>
+                                {' · '}закрыто {formatRub(total)}
                             </p>
                         )}
                     </div>

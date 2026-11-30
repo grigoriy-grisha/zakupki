@@ -44,7 +44,7 @@ export function PurchasePaymentDialog({
 }: PurchasePaymentDialogProps) {
     const form = usePaymentForm(purchaseId, remaining, due, pinnedPromo);
 
-    const payLabel = `Оплатить ${formatRub(remaining)}`;
+    const payLabel = `Оплатить ${formatRub(form.maxTransfer)}`;
 
     const amountValid =
         form.numAmount > 0 && !exceedsMaxTransfer(form.numAmount, form.maxTransfer) && !Number.isNaN(form.numAmount);
@@ -60,7 +60,7 @@ export function PurchasePaymentDialog({
                 className="w-full blur-[3px] opacity-50 pointer-events-none"
             >
                 <CreditCard className="h-4 w-4" />
-                Оплатить {formatRub(remaining)}
+                {payLabel}
             </Button>
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-2">
                 <span className="rounded-md bg-background/90 px-2 py-1 text-center text-12-medium text-fg-secondary shadow-sm">

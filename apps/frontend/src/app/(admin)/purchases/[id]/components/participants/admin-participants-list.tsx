@@ -221,7 +221,11 @@ export function AdminParticipantsList({ purchaseId }: AdminParticipantsListProps
                     value={`${formatRub(data.totalPaid)}`}
                     label="Покрыто"
                     accent={data.totalPaid >= data.totalDue && data.totalDue > 0 ? 'success' : 'neutral'}
-                    hint={formatPaidPercent(data.totalPaid, data.totalDue)}
+                    hint={
+                        data.totalPromoDiscount > 0
+                            ? `${formatPaidPercent(data.totalPaid, data.totalDue)} · деньгами ${formatRub(data.totalCashPaid)}`
+                            : formatPaidPercent(data.totalPaid, data.totalDue)
+                    }
                 />
                 {data.totalPending > 0 && (
                     <StatCard value={`${formatRub(data.totalPending)}`} label="Ожидает" accent="warning" />
