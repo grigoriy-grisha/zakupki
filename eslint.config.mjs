@@ -27,6 +27,6 @@ export default tseslint.config(
         },
     },
     {
-        ignores: ['node_modules/', 'dist/', '.next/', 'generated/'],
+        ignores: ['node_modules/', 'dist/', '.next/', 'generated/', 'apps/frontend/public/telegram-web-app.js'],
     },
 );

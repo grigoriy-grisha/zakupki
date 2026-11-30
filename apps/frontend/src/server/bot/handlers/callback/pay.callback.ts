@@ -7,13 +7,9 @@ import type { CustomContext } from '../../domain/types';
 import { escapeHtml } from '../../lib/html';
 import { continueToCheckout } from '../../lib/payment-checkout';
 import { PAID_START_PAYLOAD } from '../../lib/payment-return';
-import {
-    awaitingLinksKeyboard,
-    awaitingLinksText,
-    paymentsCancelKeyboard,
-    paymentsListText,
-} from '../../lib/payment-texts';
+import { paymentsCancelKeyboard, paymentsListText } from '../../lib/payment-texts';
 import { buildPinnedPromo } from '../../lib/pinned-promo';
+import { sendAwaitingLinksWithQr, sendPaymentQrMessage } from '../../lib/send-payment-qr';
 import { userErrorMessage } from '../../lib/user-error';
 import type { BotPurchasePaymentInfo } from '../../services/bot/bot-payment.service';
 
@@ -86,6 +82,18 @@ export class PayCallbackQueryHandler implements CallbackHandler {
 
         await ctx.answerCallbackQuery({ text: 'Оплата отменена' });
 
+        const msg = ctx.callbackQuery?.message;
+        const isPhotoMessage = Boolean(msg && 'photo' in msg && msg.photo?.length);
+        if (isPhotoMessage) {
+            await ctx
+                .editMessageCaption({
+                    caption: '✖ Оплата отменена. Чтобы создать новую ссылку, нажмите /pay.',
+                    reply_markup: undefined,
+                })
+                .catch(() => undefined);
+            return;
+        }
+
         const { payments, lines } = await this.container.paymentService.getUserPayments(userId);
         const keyboard = paymentsCancelKeyboard(payments);
         await ctx
@@ -105,10 +113,8 @@ export class PayCallbackQueryHandler implements CallbackHandler {
             if (info && info.awaiting > 0) {
                 const links = await this.container.paymentService.getAwaitingLinks(userId, purchaseId);
                 await ctx.answerCallbackQuery();
-                await ctx.editMessageText(awaitingLinksText(links), {
-                    parse_mode: 'HTML',
-                    reply_markup: awaitingLinksKeyboard(links),
-                });
+                await ctx.editMessageText('Отправляю вашу активную ссылку и QR-код…').catch(() => undefined);
+                await sendAwaitingLinksWithQr(ctx, links);
                 return;
             }
             await ctx.answerCallbackQuery({ text: 'Оплата недоступна' });
@@ -239,11 +245,12 @@ export class PayCallbackQueryHandler implements CallbackHandler {
 
         await ctx.answerCallbackQuery({ text: 'Создаю ссылку на оплату…' });
         try {
+            const paymentMethod = method === 'sbp' ? 'TBANK_SBP' : 'TBANK_CARD';
             const created = await this.container.paymentService.createOnlinePayment({
                 userId,
                 purchaseId: current.purchaseId,
                 amount: current.amount,
-                method: method === 'sbp' ? 'TBANK_SBP' : 'TBANK_CARD',
+                method: paymentMethod,
                 promoCode: current.promoCode?.code,
                 receiptContact: current.receiptContact,
                 // После оплаты банк вернёт клиента обратно в бота.
@@ -251,22 +258,16 @@ export class PayCallbackQueryHandler implements CallbackHandler {
             });
             flow.clear();
 
-            const total = created.total.toLocaleString('ru-RU');
-            const feeLine =
-                created.fee > 0
-                    ? `\nВ том числе комиссия банка: ${created.fee.toLocaleString('ru-RU')} ₽`
-                    : '\nБез комиссии';
-            const keyboard = new InlineKeyboard().url(`Оплатить ${total} ₽`, created.paymentUrl);
             await ctx.editMessageReplyMarkup({ reply_markup: undefined }).catch(() => undefined);
-            await ctx.reply(
-                `🔗 Ссылка на оплату по закупке «${escapeHtml(current.purchaseTag)}» готова.\n` +
-                    `Сумма: <b>${total} ₽</b>${feeLine}\n\n` +
-                    (method === 'sbp'
-                        ? 'Кнопка откроет выбор банка для оплаты по СБП.\n'
-                        : 'Кнопка откроет защищённую страницу оплаты Т-Банка.\n') +
-                    'Ссылка действует 30 минут. Как только оплата пройдёт, я пришлю подтверждение.',
-                { parse_mode: 'HTML', reply_markup: keyboard },
-            );
+            await sendPaymentQrMessage(ctx, {
+                paymentId: created.paymentId,
+                purchaseTag: current.purchaseTag,
+                total: created.total,
+                fee: created.fee,
+                method: paymentMethod,
+                paymentUrl: created.paymentUrl,
+                expiresAt: created.expiresAt,
+            });
         } catch (err) {
             await ctx.reply(
                 `${userErrorMessage(err, 'Не удалось создать ссылку на оплату.')}\n\nПопробуйте ещё раз: /pay`,

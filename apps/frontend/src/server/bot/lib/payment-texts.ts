@@ -25,6 +25,7 @@ type CancelablePayment = {
     paymentUrl?: string | null;
     expiresAt?: Date | string | null;
     feeAmount?: unknown;
+    method?: string | null;
 };
 
 type AwaitingCandidate = CancelablePayment & { purchaseId: number; purchase?: { tag: string } | null };
@@ -36,6 +37,8 @@ export type AwaitingLink = {
     tag: string;
     /** Сумма к оплате в банке (с комиссией). */
     total: number;
+    fee: number;
+    method: string | null;
     paymentUrl: string;
     expiresAt: Date | null;
 };
@@ -61,6 +64,8 @@ export function liveAwaitingLinks(payments: AwaitingCandidate[], now = Date.now(
             purchaseId: p.purchaseId,
             tag: p.purchase?.tag ?? '—',
             total: bankTotal(p),
+            fee: Number(p.feeAmount ?? 0),
+            method: p.method ?? null,
             paymentUrl: p.paymentUrl,
             expiresAt: p.expiresAt ? new Date(p.expiresAt) : null,
         }));

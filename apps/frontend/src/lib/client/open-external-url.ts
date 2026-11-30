@@ -1,11 +1,26 @@
+import { getTelegramInitData } from '@/lib/telegram-launch-data';
+
+function isInsideTelegram(): boolean {
+    if (typeof window === 'undefined') return false;
+    return Boolean(window.Telegram?.WebApp?.initData || getTelegramInitData() || window.TelegramWebviewProxy);
+}
+
 /**
  * Открывает внешнюю ссылку (форма оплаты банка) так, чтобы она работала и в мини-приложениях.
  * Вызывать только из обработчика клика — иначе браузеры/Telegram блокируют открытие.
  */
 export function openExternalUrl(url: string): void {
     const tg = window.Telegram?.WebApp;
-    if (tg?.initData && tg.openLink) {
-        tg.openLink(url);
+    const inTelegram = isInsideTelegram();
+    if (inTelegram && tg?.openLink) {
+        tg.openLink(url, { try_instant_view: false });
+        return;
+    }
+    if (window.TelegramWebviewProxy?.postEvent) {
+        window.TelegramWebviewProxy.postEvent(
+            'web_app_open_link',
+            JSON.stringify({ url, try_instant_view: false }),
+        );
         return;
     }
     const inIframe = window.self !== window.top;
@@ -27,6 +42,6 @@ export function openExternalUrl(url: string): void {
  * не блокируется. В Telegram и во фреймах (VK) нужен клик пользователя — там показываем кнопку.
  */
 export function canRedirectWithoutGesture(): boolean {
-    if (window.Telegram?.WebApp?.initData) return false;
+    if (isInsideTelegram()) return false;
     return window.self === window.top;
 }

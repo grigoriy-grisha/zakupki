@@ -374,10 +374,17 @@ function PurchaseOrderCard({
 }
 
 /** Последняя неоплаченная онлайн-оплата с живой ссылкой — её предлагаем продолжить. */
-function findAwaitingPayment(payments: ShopPaymentView[]): { paymentUrl: string; total: number } | undefined {
+function findAwaitingPayment(
+    payments: ShopPaymentView[],
+): { id: number; paymentUrl: string; method: string | null; total: number } | undefined {
     const awaiting = payments.find((p) => p.paymentUrl && isLiveAwaiting(p));
     if (!awaiting?.paymentUrl) return undefined;
-    return { paymentUrl: awaiting.paymentUrl, total: Number(awaiting.amount) + Number(awaiting.feeAmount ?? 0) };
+    return {
+        id: awaiting.id,
+        paymentUrl: awaiting.paymentUrl,
+        method: awaiting.method ?? null,
+        total: Number(awaiting.amount) + Number(awaiting.feeAmount ?? 0),
+    };
 }
 
 export default function OrdersPage() {

@@ -1,7 +1,7 @@
 'use client';
 
 import { roundMoney } from '@zakupki/types';
-import { Check, CreditCard, ExternalLink, Loader2, QrCode, Tag, X } from 'lucide-react';
+import { Check, CreditCard, Loader2, QrCode, Tag, X } from 'lucide-react';
 
 import { usePaymentForm } from '@/app/shop/hooks/use-payment-form';
 import { AppLink } from '@/components/app-link';
@@ -10,11 +10,12 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { openExternalUrl } from '@/lib/client/open-external-url';
 import { formatRub } from '@/lib/format/money';
 import { SBP_MIN_TOTAL } from '@/lib/online-payment-fee';
 import { exceedsMaxTransfer, type PaymentPromoInfo } from '@/lib/payment-utils';
 import { cn } from '@/lib/utils';
+
+import { PaymentLinkPanel } from './payment-link-panel';
 
 function toAmountString(value: number): string {
     return String(Math.round(value * 100) / 100);
@@ -97,38 +98,17 @@ export function PurchasePaymentDialog({
                     <DialogTitle>{form.created ? 'Осталось нажать «Оплатить»' : 'Оплата заказа'}</DialogTitle>
                 </DialogHeader>
                 {form.created ? (
-                    <div className="space-y-4">
-                        <div className="rounded-lg border border-success/30 bg-success/10 p-3 text-13-regular text-fg-secondary">
-                            <p>
-                                Сумма к оплате:{' '}
-                                <span className="text-13-semibold tabular-nums text-fg-primary">
-                                    {formatRub(form.created.total)}
-                                </span>
-                                . Нажмите кнопку ниже — откроется{' '}
-                                {form.created.method === 'TBANK_SBP'
-                                    ? 'выбор вашего банка'
-                                    : 'страница банка, там введите данные карты'}
-                                .
-                            </p>
-                        </div>
-                        <Button
-                            type="button"
-                            variant="brand"
-                            className="w-full gap-2"
-                            onClick={() => openExternalUrl(form.created!.paymentUrl)}
-                        >
-                            <ExternalLink className="h-4 w-4" />
-                            Оплатить {formatRub(form.created.total)}
-                        </Button>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            className="w-full"
-                            onClick={() => form.handleOpenChange(false)}
-                        >
-                            Закрыть
-                        </Button>
-                    </div>
+                    <PaymentLinkPanel
+                        paymentId={form.created.paymentId}
+                        paymentUrl={form.created.paymentUrl}
+                        method={form.created.method}
+                        total={form.created.total}
+                        canSendToTelegram={form.config?.canSendToTelegram ?? false}
+                        autoTriggered={form.created.autoTriggered}
+                        onCancelPayment={form.cancelCreated}
+                        cancelPending={form.cancelPending}
+                        onClose={() => form.handleOpenChange(false)}
+                    />
                 ) : (
                     <>
                         <div

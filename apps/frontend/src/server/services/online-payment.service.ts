@@ -1,5 +1,6 @@
 import { createLogger } from '@zakupki/logger';
-import { isPurchasePayable, roundMoney, ValidationError } from '@zakupki/types';
+import { ForbiddenError, isPurchasePayable, roundMoney, ValidationError } from '@zakupki/types';
+import { GrammyError, InputFile } from 'grammy';
 
 import { computeOnlineFee, SBP_MIN_TOTAL } from '@/lib/online-payment-fee';
 import { isLiveAwaiting } from '@/lib/payment-utils';
@@ -7,6 +8,11 @@ import { isLiveAwaiting } from '@/lib/payment-utils';
 import type { PaymentRepository } from '../domain/payment.repository';
 import type { PurchaseRepository } from '../domain/purchase.repository';
 import type { UserRepository } from '../domain/user.repository';
+import {
+    buildPaymentQrKeyboard,
+    formatTelegramPaymentCaption,
+    generatePaymentQrBuffer,
+} from '../lib/payment-qr';
 import {
     getTbankClient,
     TBANK_CANCELABLE_STATUSES,
@@ -25,6 +31,7 @@ import {
     type PaymentBreakdown,
     type PaymentBreakdownItem,
 } from '../lib/tbank/payment-breakdown';
+import { getTelegramAdminApi } from '../lib/telegram-admin-api';
 import type { BotPaymentService } from './bot-payment.service';
 import type { NotificationService } from './notification.service';
 import type { PromoCodeService } from './promo-code.service';
@@ -117,6 +124,17 @@ export function failedPaymentNote(failure?: { code?: string; message?: string })
     return `Оплата не прошла (код банка ${code}${message ? `: ${message}` : ''})`;
 }
 
+function isTelegramBlockedError(err: unknown): boolean {
+    if (!(err instanceof GrammyError)) return false;
+    const desc = err.description.toLowerCase();
+    return (
+        err.error_code === 403 ||
+        desc.includes('blocked') ||
+        desc.includes('chat not found') ||
+        desc.includes('deactivated')
+    );
+}
+
 /**
  * Онлайн-оплата заказов через интернет-эквайринг Т-Банка.
  *
@@ -154,6 +172,75 @@ export class OnlinePaymentService {
     async getSavedReceiptContact(userId: number): Promise<string | null> {
         const user = await this.users.findReceiptContact(userId);
         return normalizeReceiptContact(user?.email)?.email ?? null;
+    }
+
+    async canSendToTelegram(userId: number): Promise<boolean> {
+        if (!getTelegramAdminApi()) return false;
+        const telegramId = await this.users.findTelegramIdByUserId(userId);
+        return telegramId != null;
+    }
+
+    /** Отправляет пользователю ссылку на оплату и QR-код в личные сообщения с ботом. */
+    async sendLinkToTelegram(userId: number, paymentId: number): Promise<void> {
+        const payment = await this.repo.findAwaitingWithPurchase(paymentId);
+        if (!payment || payment.userId !== userId) {
+            throw new ForbiddenError('Нельзя отправить чужой платёж');
+        }
+        if (payment.status !== 'AWAITING' || !payment.paymentUrl || !isLiveAwaiting(payment)) {
+            throw new ValidationError('Ссылка на оплату уже недействительна');
+        }
+
+        const telegramId = await this.users.findTelegramIdByUserId(userId);
+        if (!telegramId) {
+            throw new ValidationError('К аккаунту не привязан Telegram');
+        }
+        const api = getTelegramAdminApi();
+        if (!api) {
+            throw new ValidationError('Отправка в Telegram сейчас недоступна');
+        }
+
+        const fee = Number(payment.feeAmount ?? 0);
+        const total = roundMoney(Number(payment.amount) + fee);
+        const caption = formatTelegramPaymentCaption({
+            purchaseTag: payment.purchase?.tag ?? `#${payment.purchaseId}`,
+            total,
+            fee,
+            method: payment.method,
+            paymentUrl: payment.paymentUrl,
+            expiresAt: payment.expiresAt,
+        });
+        const keyboard = buildPaymentQrKeyboard(payment.id, total, payment.paymentUrl);
+
+        try {
+            const qrBuffer = await generatePaymentQrBuffer(payment.paymentUrl);
+            await api.sendPhoto(telegramId, new InputFile(qrBuffer, 'payment-qr.png'), {
+                caption,
+                parse_mode: 'HTML',
+                reply_markup: keyboard,
+            });
+        } catch (err) {
+            if (isTelegramBlockedError(err)) {
+                throw new ValidationError(
+                    'Не удалось отправить в Telegram: проверьте, что вы запустили бота (/start) и не заблокировали его',
+                );
+            }
+            // If photo upload fails for a transient reason, try sending the link as plain HTML text.
+            try {
+                await api.sendMessage(telegramId, caption, {
+                    parse_mode: 'HTML',
+                    reply_markup: keyboard,
+                    link_preview_options: { is_disabled: true },
+                });
+            } catch (fallbackErr) {
+                if (isTelegramBlockedError(fallbackErr)) {
+                    throw new ValidationError(
+                        'Не удалось отправить в Telegram: проверьте, что вы запустили бота (/start) и не заблокировали его',
+                    );
+                }
+                log.warn({ paymentId, userId, err: fallbackErr }, 'failed to send payment link to telegram');
+                throw new ValidationError('Не удалось отправить сообщение в Telegram, попробуйте позже');
+            }
+        }
     }
 
     async create(params: CreateOnlinePaymentParams): Promise<CreatedOnlinePayment> {

@@ -84,5 +84,7 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-    matcher: ['/((?!_next/static|_next/image|favicon.ico|api/photos|api/payment-proof|api/payments/tbank).*)'],
+    matcher: [
+        '/((?!_next/static|_next/image|favicon.ico|telegram-web-app\\.js|api/photos|api/payment-proof|api/payments/tbank).*)',
+    ],
 };

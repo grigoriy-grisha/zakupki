@@ -16,9 +16,11 @@ export type AppliedPromo = PaymentPromoInfo & { pinned?: boolean };
 export type OnlineMethod = 'TBANK_CARD' | 'TBANK_SBP';
 
 type CreatedPayment = {
+    paymentId: number;
     paymentUrl: string;
     method: OnlineMethod;
     total: number;
+    autoTriggered: boolean;
 };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -52,13 +54,35 @@ export function usePaymentForm(purchaseId: number, available: number, due: numbe
             // блок оплаты, и окно со ссылкой размонтировалось бы сразу после создания.
             void utils.users.myConsent.invalidate();
             void utils.payments.onlineConfig.invalidate();
-            setCreated({ paymentUrl: result.paymentUrl, method: variables.method, total: result.total });
-            if (canRedirectWithoutGesture()) {
+            const autoTriggered = canRedirectWithoutGesture();
+            setCreated({
+                paymentId: result.paymentId,
+                paymentUrl: result.paymentUrl,
+                method: variables.method,
+                total: result.total,
+                autoTriggered,
+            });
+            if (autoTriggered) {
                 window.location.assign(result.paymentUrl);
             }
         },
         onError: (err) => toast.error(err.message),
     });
+
+    const cancelMutation = trpc.payments.cancel.useMutation({
+        onSuccess: () => {
+            setCreated(null);
+            void utils.payments.getMyPayments.invalidate();
+            void utils.orders.getMyOrders.invalidate();
+            toast.success('Оплата отменена — выберите другой способ');
+        },
+        onError: (err) => toast.error(err.message),
+    });
+
+    function cancelCreated() {
+        if (!created || cancelMutation.isPending) return;
+        cancelMutation.mutate({ id: created.paymentId });
+    }
 
     const consentRequired = consent != null && !consent.accepted;
     const numAmount = Number(amount);
@@ -196,6 +220,8 @@ export function usePaymentForm(purchaseId: number, available: number, due: numbe
         pay,
         created,
         setCreated,
+        cancelCreated,
+        cancelPending: cancelMutation.isPending,
         mutation,
         consentRequired,
         consentChecked,

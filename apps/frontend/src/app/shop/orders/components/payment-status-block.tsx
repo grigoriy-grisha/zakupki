@@ -1,13 +1,17 @@
 'use client';
 
 import { CircleCheck, CreditCard, ExternalLink } from 'lucide-react';
+import { useState } from 'react';
+import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
-import { openExternalUrl } from '@/lib/client/open-external-url';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { trpc } from '@/lib/client/trpc';
 import { formatRub } from '@/lib/format/money';
 import type { PaymentPromoInfo } from '@/lib/payment-utils';
 import { cn } from '@/lib/utils';
 
+import { PaymentLinkPanel } from './payment-link-panel';
 import { PurchasePaymentDialog } from './purchase-payment-dialog';
 
 interface PaymentStatusBlockProps {
@@ -23,7 +27,7 @@ interface PaymentStatusBlockProps {
     orderCount?: number;
     size?: 'default' | 'compact';
     /** Начатая, но не оплаченная онлайн-оплата: её сумма зарезервирована, предлагаем продолжить. */
-    awaitingPayment?: { paymentUrl: string; total: number };
+    awaitingPayment?: { id: number; paymentUrl: string; method: string | null; total: number };
 }
 
 export function PaymentStatusBlock({
@@ -40,6 +44,21 @@ export function PaymentStatusBlock({
     size = 'default',
     awaitingPayment,
 }: PaymentStatusBlockProps) {
+    const [awaitingDialogOpen, setAwaitingDialogOpen] = useState(false);
+    const utils = trpc.useUtils();
+    const { data: onlineConfig } = trpc.payments.onlineConfig.useQuery(undefined, {
+        enabled: awaitingDialogOpen,
+    });
+    const cancelMutation = trpc.payments.cancel.useMutation({
+        onSuccess: () => {
+            setAwaitingDialogOpen(false);
+            void utils.payments.getMyPayments.invalidate();
+            void utils.orders.getMyOrders.invalidate();
+            toast.success('Оплата отменена — выберите другой способ');
+        },
+        onError: (err) => toast.error(err.message),
+    });
+
     const compact = size === 'compact';
     const wrapCls = cn(
         'flex items-center justify-center gap-2 rounded-full border border-border-low bg-bg-card/60',
@@ -64,14 +83,31 @@ export function PaymentStatusBlock({
     if (awaitingPayment && paymentOpen && !isPast) {
         return (
             <div className="flex flex-col gap-2">
-                <Button
-                    variant="brand"
-                    className="w-full rounded-full"
-                    onClick={() => openExternalUrl(awaitingPayment.paymentUrl)}
-                >
-                    <ExternalLink className="size-4" />
-                    Продолжить оплату {formatRub(awaitingPayment.total)}
-                </Button>
+                <Dialog open={awaitingDialogOpen} onOpenChange={setAwaitingDialogOpen}>
+                    <Button
+                        variant="brand"
+                        className="w-full rounded-full"
+                        onClick={() => setAwaitingDialogOpen(true)}
+                    >
+                        <ExternalLink className="size-4" />
+                        Продолжить оплату {formatRub(awaitingPayment.total)}
+                    </Button>
+                    <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+                        <DialogHeader>
+                            <DialogTitle>Осталось нажать «Оплатить»</DialogTitle>
+                        </DialogHeader>
+                        <PaymentLinkPanel
+                            paymentId={awaitingPayment.id}
+                            paymentUrl={awaitingPayment.paymentUrl}
+                            method={awaitingPayment.method}
+                            total={awaitingPayment.total}
+                            canSendToTelegram={onlineConfig?.canSendToTelegram ?? false}
+                            onCancelPayment={() => cancelMutation.mutate({ id: awaitingPayment.id })}
+                            cancelPending={cancelMutation.isPending}
+                            onClose={() => setAwaitingDialogOpen(false)}
+                        />
+                    </DialogContent>
+                </Dialog>
                 {available > 0 && (
                     <div className={wrapCls}>
                         <PurchasePaymentDialog

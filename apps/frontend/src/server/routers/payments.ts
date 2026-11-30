@@ -6,11 +6,12 @@ import { adminProcedure, protectedProcedure, router } from '../trpc';
 export const paymentsRouter = router({
     /** Настройки онлайн-оплаты для окна оплаты: комиссии, нужен ли чек, сохранённый контакт. */
     onlineConfig: protectedProcedure.query(async ({ ctx }) => {
-        const [config, receiptContact] = await Promise.all([
+        const [config, receiptContact, canSendToTelegram] = await Promise.all([
             ctx.services.onlinePayment.getConfig(),
             ctx.services.onlinePayment.getSavedReceiptContact(ctx.userId),
+            ctx.services.onlinePayment.canSendToTelegram(ctx.userId),
         ]);
-        return { ...config, receiptContact };
+        return { ...config, receiptContact, canSendToTelegram };
     }),
 
     /** Создаёт онлайн-платёж в Т-Банке и возвращает ссылку на оплату. */
@@ -80,6 +81,13 @@ export const paymentsRouter = router({
         const result = await ctx.services.onlinePayment.syncForUser(ctx.userId);
         return { changed: result.confirmed + result.rejected };
     }),
+
+    sendLinkToTelegram: protectedProcedure
+        .input(z.object({ id: z.number() }))
+        .mutation(async ({ ctx, input }) => {
+            await ctx.services.onlinePayment.sendLinkToTelegram(ctx.userId, input.id);
+            return { ok: true };
+        }),
 
     cancel: protectedProcedure.input(z.object({ id: z.number() })).mutation(async ({ ctx, input }) => {
         return ctx.services.payment.cancel(input.id, ctx.userId);

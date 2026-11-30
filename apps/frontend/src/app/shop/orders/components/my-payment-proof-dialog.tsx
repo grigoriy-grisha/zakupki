@@ -1,6 +1,6 @@
 'use client';
 
-import { ExternalLink, FileText } from 'lucide-react';
+import { FileText } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
@@ -12,10 +12,11 @@ import {
 } from '@/components/shop/payment-proof';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { openExternalUrl } from '@/lib/client/open-external-url';
 import { trpc } from '@/lib/client/trpc';
 import { formatRub } from '@/lib/format/money';
 import { describePayment } from '@/lib/payment-utils';
+
+import { PaymentLinkPanel } from './payment-link-panel';
 
 type MyPaymentProofDialogProps = {
     payment: ShopPaymentView;
@@ -35,6 +36,9 @@ export function MyPaymentProofDialog({ payment, open, onOpenChange }: MyPaymentP
 
     const [confirmCancel, setConfirmCancel] = useState(false);
     const utils = trpc.useUtils();
+    const { data: onlineConfig } = trpc.payments.onlineConfig.useQuery(undefined, {
+        enabled: open && status === 'AWAITING',
+    });
     const cancelMutation = trpc.payments.cancel.useMutation({
         onSuccess: () => {
             void utils.payments.getMyPayments.invalidate();
@@ -139,15 +143,14 @@ export function MyPaymentProofDialog({ payment, open, onOpenChange }: MyPaymentP
                     )}
 
                     {status === 'AWAITING' && payment.paymentUrl && (
-                        <Button
-                            variant="brand"
-                            size="sm"
-                            className="w-full gap-2"
-                            onClick={() => openExternalUrl(payment.paymentUrl!)}
-                        >
-                            <ExternalLink className="size-4" />
-                            Продолжить оплату
-                        </Button>
+                        <PaymentLinkPanel
+                            compact
+                            paymentId={payment.id}
+                            paymentUrl={payment.paymentUrl}
+                            method={payment.method}
+                            total={Number(payment.amount) + Number(payment.feeAmount ?? 0)}
+                            canSendToTelegram={onlineConfig?.canSendToTelegram ?? false}
+                        />
                     )}
 
                     {(status === 'PENDING' || status === 'AWAITING') && (

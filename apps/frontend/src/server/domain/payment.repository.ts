@@ -159,6 +159,24 @@ export class PaymentRepository {
         return dbClient.payment.findUnique({ where: { id }, include: { children: true } });
     }
 
+    findAwaitingWithPurchase(id: number) {
+        return dbClient.payment.findUnique({
+            where: { id },
+            select: {
+                id: true,
+                userId: true,
+                purchaseId: true,
+                amount: true,
+                feeAmount: true,
+                status: true,
+                method: true,
+                paymentUrl: true,
+                expiresAt: true,
+                purchase: { select: { tag: true } },
+            },
+        });
+    }
+
     async findPinnedPromo(userId: number, purchaseId: number) {
         const payment = await dbClient.payment.findFirst({
             where: {

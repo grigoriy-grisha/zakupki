@@ -69,7 +69,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             className={`${raleway.variable} ${cormorantInfant.variable} ${jetbrainsMono.variable} ${inter.variable}`}
         >
             <body className="antialiased" suppressHydrationWarning>
-                <Script src="https://telegram.org/js/telegram-web-app.js" strategy="afterInteractive" />
+                <Script src="/telegram-web-app.js" strategy="afterInteractive" />
                 <Script src="https://telegram.org/js/telegram-widget.js" strategy="lazyOnload" />
                 <AuthProvider>
                     <TrpcProvider>{children}</TrpcProvider>

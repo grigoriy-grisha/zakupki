@@ -33,6 +33,7 @@ export type BotUserPaymentsResult = {
         paymentUrl?: string | null;
         expiresAt?: Date | null;
         feeAmount?: unknown;
+        method?: string | null;
     }>;
     lines: string[];
 };
